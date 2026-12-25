@@ -1,0 +1,113 @@
+name: Build & Package MERKUT (Windows x64 + MSIX)
+
+on:
+  push:
+    branches: [ "main" ]
+    tags: [ "v*" ]
+  pull_request:
+    branches: [ "main" ]
+  workflow_dispatch:
+    inputs:
+      identity_name:
+        description: "Partner Center Package/Identity/Name (optional override)"
+        required: false
+        default: ""
+      publisher_cn:
+        description: "Partner Center Package/Identity/Publisher CN=... (optional override)"
+        required: false
+        default: ""
+      publisher_display:
+        description: "Partner Center PublisherDisplayName (optional override)"
+        required: false
+        default: ""
+      display_name:
+        description: "Partner Center Reserved App DisplayName (optional override)"
+        required: false
+        default: ""
+
+permissions:
+  contents: write
+
+jobs:
+  build-windows:
+    name: Build Windows x64 Release & MSIX
+    runs-on: windows-latest
+
+    steps:
+      - name: Checkout source repository
+        uses: actions/checkout@v4
+
+      - name: Setup .NET 8 SDK
+        uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: "8.0.x"
+
+      - name: Restore dependencies
+        run: dotnet restore CineOPS.Merkut.sln
+
+      - name: Publish MERKUT (win-x64, framework-dependent)
+        run: >
+          dotnet publish src/CineOPS.Merkut/CineOPS.Merkut.csproj
+          -c Release
+          -r win-x64
+          --self-contained false
+          -p:PublishSingleFile=false
+          -o publish/MERKUT-win-x64
+
+      - name: Publish MERKUT Portable (win-x64, self-contained, zero .NET install needed)
+        run: >
+          dotnet publish src/CineOPS.Merkut/CineOPS.Merkut.csproj
+          -c Release
+          -r win-x64
+          --self-contained true
+          -p:PublishSingleFile=true
+          -p:EnableCompressionInSingleFile=false
+          -p:IncludeNativeLibrariesForSelfExtract=true
+          -o publish/MERKUT-win-x64-portable
+
+      - name: Package ZIP Archives & Microsoft Store MSIX
+        shell: pwsh
+        env:
+          INPUT_IDENTITY_NAME: ${{ inputs.identity_name }}
+          INPUT_PUBLISHER_CN: ${{ inputs.publisher_cn }}
+          INPUT_PUBLISHER_DISPLAY: ${{ inputs.publisher_display }}
+          INPUT_DISPLAY_NAME: ${{ inputs.display_name }}
+          VAR_IDENTITY_NAME: ${{ vars.STORE_IDENTITY_NAME }}
+          VAR_PUBLISHER_CN: ${{ vars.STORE_PUBLISHER_CN }}
+          VAR_PUBLISHER_DISPLAY: ${{ vars.STORE_PUBLISHER_DISPLAY }}
+          VAR_DISPLAY_NAME: ${{ vars.STORE_DISPLAY_NAME }}
+        run: |
+          New-Item -ItemType Directory -Force -Path artifacts | Out-Null
+          [xml]$csprojXml = Get-Content "src/CineOPS.Merkut/CineOPS.Merkut.csproj"
+          $projVer = $csprojXml.Project.PropertyGroup.Version | Select-Object -First 1
+          $ver = if ($env:GITHUB_REF_NAME -like "v*") { $env:GITHUB_REF_NAME } else { "v$projVer-ci" }
+
+          Compress-Archive -Path "publish/MERKUT-win-x64/*" -DestinationPath "artifacts/CINEOPS-MERKUT-$ver-win-x64.zip" -Force
+          Compress-Archive -Path "publish/MERKUT-win-x64-portable/*" -DestinationPath "artifacts/CINEOPS-MERKUT-$ver-win-x64-portable.zip" -Force
+
+          $idName  = if ($env:INPUT_IDENTITY_NAME)     { $env:INPUT_IDENTITY_NAME }     elseif ($env:VAR_IDENTITY_NAME)     { $env:VAR_IDENTITY_NAME }     else { "CineOPS.CineOPSMerkut" }
+          $pubCn   = if ($env:INPUT_PUBLISHER_CN)      { $env:INPUT_PUBLISHER_CN }      elseif ($env:VAR_PUBLISHER_CN)      { $env:VAR_PUBLISHER_CN }      else { "CN=3B4EE415-1B02-4C7E-A4B6-2EF5B22A5D22" }
+          $pubDisp = if ($env:INPUT_PUBLISHER_DISPLAY) { $env:INPUT_PUBLISHER_DISPLAY } elseif ($env:VAR_PUBLISHER_DISPLAY) { $env:VAR_PUBLISHER_DISPLAY } else { "CineOPS" }
+          $appDisp = if ($env:INPUT_DISPLAY_NAME)      { $env:INPUT_DISPLAY_NAME }      elseif ($env:VAR_DISPLAY_NAME)      { $env:VAR_DISPLAY_NAME }      else { "CineOPS Merküt" }
+
+          & ./packaging/msix/build_msix.ps1 `
+              -VersionTag $ver `
+              -IdentityName $idName `
+              -PublisherCn $pubCn `
+              -PublisherDisplayName $pubDisp `
+              -DisplayName $appDisp `
+              -OutputMsix "artifacts/CINEOPS-MERKUT-$ver-win-x64.msix"
+
+      - name: Upload Build Artifacts (ZIP + Microsoft Store MSIX)
+        uses: actions/upload-artifact@v4
+        with:
+          name: CINEOPS-MERKUT-Packages
+          path: artifacts/*
+
+      - name: Publish GitHub Release (on v* tags)
+        if: startsWith(github.ref, 'refs/tags/v')
+        uses: softprops/action-gh-release@v2
+        with:
+          files: artifacts/*
+          body_path: packaging/release-notes-v1.0.0.md
+          overwrite_files: true

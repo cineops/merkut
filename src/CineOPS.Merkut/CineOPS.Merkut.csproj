@@ -1,0 +1,55 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <PropertyGroup>
+    <OutputType>WinExe</OutputType>
+    <TargetFramework>net8.0-windows</TargetFramework>
+    <EnableWindowsTargeting>true</EnableWindowsTargeting>
+    <UseWindowsForms>true</UseWindowsForms>
+    <ImplicitUsings>disable</ImplicitUsings>
+    <Nullable>disable</Nullable>
+    <AssemblyName>MERKUT</AssemblyName>
+    <RootNamespace>CineOPS.Merkut</RootNamespace>
+    <Version>1.0.0</Version>
+    <AssemblyVersion>1.0.0.0</AssemblyVersion>
+    <FileVersion>1.0.0.0</FileVersion>
+    <Product>CINEOPS MERKÜT — Dijital Sinema Ağ Keşif ve Bilgi Formu Aracı</Product>
+    <Company>CINEOPS</Company>
+    <Authors>CINEOPS (Tuğushan ÖZDENER)</Authors>
+    <Copyright>Copyright (c) 2026 CINEOPS (www.cineops.com.tr)</Copyright>
+    <Description>Dijital Sinema Projeksiyon Ağı Keşif, Salon Eşleştirme, .PEM Sertifika Toplama ve Dijital Sinema Bilgi Formu Aracı</Description>
+    <RepositoryUrl>https://www.cineops.com.tr/merkut</RepositoryUrl>
+    <RepositoryType>git</RepositoryType>
+    <PackageLicenseExpression>MIT</PackageLicenseExpression>
+    <ApplicationIcon>Assets\merkut.ico</ApplicationIcon>
+    <ApplicationHighDpiMode>PerMonitorV2</ApplicationHighDpiMode>
+    <SatelliteResourceLanguages>en;tr;de;es</SatelliteResourceLanguages>
+    <Deterministic>true</Deterministic>
+    <DebugType>none</DebugType>
+    <DebugSymbols>false</DebugSymbols>
+    <AllowedReferenceRelatedFileExtensions>none</AllowedReferenceRelatedFileExtensions>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <PackageReference Include="Microsoft.Web.WebView2" Version="1.0.2903.40" />
+  </ItemGroup>
+
+  <!-- Core engine & UI assets live inside NativeAOT merkut_core.dll (AES-256 encrypted, zero IL) -->
+  <ItemGroup>
+    <Compile Remove="Core\**\*.cs" />
+    <EmbeddedResource Include="Assets\merkut.ico" LogicalName="Merkut.Assets.merkut.ico" />
+    <EmbeddedResource Include="UI\merkut-icon-256.png" LogicalName="Merkut.UI.merkut-icon-256.png" />
+  </ItemGroup>
+
+  <Target Name="BundleNativeMerkutEngine" AfterTargets="ResolvePackageAssets">
+    <ItemGroup>
+      <RuntimeTargetsCopyLocalItems Include="$(MSBuildThisFileDirectory)Native\merkut_core.dll"
+                                    Condition="Exists('$(MSBuildThisFileDirectory)Native\merkut_core.dll')">
+        <AssetType>native</AssetType>
+        <CopyLocal>true</CopyLocal>
+        <DestinationSubPath>merkut_core.dll</DestinationSubPath>
+        <PathInPackage>runtimes/win-x64/native/merkut_core.dll</PathInPackage>
+      </RuntimeTargetsCopyLocalItems>
+    </ItemGroup>
+  </Target>
+
+</Project>
